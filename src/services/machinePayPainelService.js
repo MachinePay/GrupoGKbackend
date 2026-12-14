@@ -437,6 +437,10 @@ function criarPainelService(cfg) {
   // (R$ 40 por maquina) e o valor e editado depois no cadastro.
   // Nome e telefone vem do painel so no cadastro novo (ou se estiverem vazios):
   // o que for editado no GK nao e sobrescrito pela sincronizacao.
+  // Mensalidade de cliente novo: a do produto (MachineCoin R$ 15) ou o padrao do banco.
+  const padraoNovo = () =>
+    cfg.mensalidadePadrao != null ? { valorMensalidade: cfg.mensalidadePadrao } : {};
+
   async function aplicarCliente(existente, cliente, agora, anteriores, verificarVendas) {
     const dadosBase = {
       nome: existente?.nome || cliente.nome,
@@ -451,7 +455,7 @@ function criarPainelService(cfg) {
         await prisma.machinePayCliente.update({ where: { id: existente.id }, data: dadosBase });
         return "atualizado";
       }
-      await prisma.machinePayCliente.create({ data: { ...dadosBase, produto: cfg.produto } });
+      await prisma.machinePayCliente.create({ data: { ...dadosBase, ...padraoNovo(), produto: cfg.produto } });
       return "criado";
     }
 
@@ -472,7 +476,7 @@ function criarPainelService(cfg) {
     const registro = existente
       ? { id: existente.id }
       : await prisma.machinePayCliente.create({
-          data: { ...data, produto: cfg.produto },
+          data: { ...data, ...padraoNovo(), produto: cfg.produto },
           select: { id: true },
         });
 
@@ -727,6 +731,7 @@ const machineCoin = criarPainelService({
   prefixo: "MACHINE_COIN",
   urlVars: ["MACHINE_COIN_PAINEL_URL", "MACHINE_COIN_LOGIN_URL"],
   urlPadrao: null,
+  mensalidadePadrao: 15,
   revendasPadrao: [],
   extrasPadrao: [],
 });
