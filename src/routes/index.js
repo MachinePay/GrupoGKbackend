@@ -35,9 +35,11 @@ router.use("/cadastros", cadastroRoutes);
 router.use("/integracao", integracaoRoutes);
 router.use("/fornecedores", fornecedoresRoutes);
 router.use("/selfmachine", selfMachineRoutes);
-// Machine Pay e CompactPay: mesmas rotas, separadas pelo produto.
+// Machine Pay, CompactPay, MachineCoin e cobranca SelfMachine: mesmas rotas, separadas pelo produto.
 router.use("/machinepay", (req, _res, next) => { req.produto = "MACHINEPAY"; next(); }, machinePayRoutes);
 router.use("/compactpay", (req, _res, next) => { req.produto = "COMPACTPAY"; next(); }, machinePayRoutes);
+router.use("/machinecoin", (req, _res, next) => { req.produto = "MACHINECOIN"; next(); }, machinePayRoutes);
+router.use("/selfmachine-cobranca", (req, _res, next) => { req.produto = "SELFMACHINE"; next(); }, machinePayRoutes);
 router.use("/cotacoes", cotacoesRoutes);
 router.use("/sumup-contas", sumupContasRoutes);
 

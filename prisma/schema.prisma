@@ -339,6 +339,8 @@ model MachinePayCliente {
   // cliente_id do CompactPay (sincronizacao pelo endpoint de mensalidades).
   compactpayId       String?                   @unique @map("compactpay_id")
   compactpaySincronizadoEm DateTime?           @map("compactpay_sincronizado_em")
+  // Contrato SaaS de origem (produto SELFMACHINE).
+  saasClienteId      Int?                      @unique @map("saas_cliente_id")
   // Outros valores por maquina: [{ valor, quantidade, descricao }].
   faixas             Json?
   // Valores editados no GK: a sincronizacao do CompactPay nao sobrescreve.
@@ -458,6 +460,8 @@ model MachinePayProdutoConfig {
 enum MachinePayProduto {
   MACHINEPAY
   COMPACTPAY
+  SELFMACHINE
+  MACHINECOIN
 }
 
 model MachinePayConfig {

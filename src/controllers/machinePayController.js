@@ -1,6 +1,7 @@
 const machinePayService = require("../services/machinePayService");
 const machinePayPainelService = require("../services/machinePayPainelService");
 const compactpayService = require("../services/compactpayService");
+const selfMachineCobrancaService = require("../services/selfMachineCobrancaService");
 const sumupService = require("../services/sumupService");
 const whatsappService = require("../services/whatsappService");
 
@@ -9,6 +10,31 @@ const whatsappService = require("../services/whatsappService");
  * @param {(req: import("express").Request) => Promise<unknown>} fn
  * @param {number} status
  */
+/**
+ * Sincronizador de cada produto: CompactPay pelo endpoint de mensalidades,
+ * SelfMachine pelos contratos SaaS, Machine Pay e MachineCoin pelo painel.
+ * @param {string} produto
+ */
+function sincronizadorDo(produto) {
+  if (produto === "COMPACTPAY") {
+    return {
+      status: () => compactpayService.getStatusSincronizacao(),
+      rodar: () => compactpayService.sincronizar({ origem: "manual" }),
+    };
+  }
+  if (produto === "SELFMACHINE") {
+    return {
+      status: () => selfMachineCobrancaService.getStatusSincronizacao(),
+      rodar: () => selfMachineCobrancaService.sincronizar({ origem: "manual" }),
+    };
+  }
+  const painel = produto === "MACHINECOIN" ? machinePayPainelService.machineCoin : machinePayPainelService;
+  return {
+    status: () => painel.getStatusSincronizacao(),
+    rodar: () => painel.sincronizarPainel({ origem: "manual" }),
+  };
+}
+
 function handler(fn, status = 200) {
   return async (req, res, next) => {
     try {
@@ -51,25 +77,15 @@ module.exports = {
     (req) => machinePayService.importarClientes(req.body?.clientes, req.produto),
     201,
   ),
-  // CompactPay sincroniza pelo endpoint de mensalidades; Machine Pay pelo painel.
-  getStatusPainel: handler((req) =>
-    req.produto === "COMPACTPAY"
-      ? compactpayService.getStatusSincronizacao()
-      : machinePayPainelService.getStatusSincronizacao(),
-  ),
+  getStatusPainel: handler((req) => sincronizadorDo(req.produto).status()),
   // A leitura completa do painel leva alguns minutos: dispara em segundo
   // plano e a tela acompanha por GET /painel/status.
   sincronizarPainel: handler(async (req) => {
-    if (req.produto === "COMPACTPAY") {
-      compactpayService
-        .sincronizar({ origem: "manual" })
-        .catch((error) => console.error("[compactpay] sync manual falhou:", error.message));
-      return compactpayService.getStatusSincronizacao();
-    }
-    machinePayPainelService
-      .sincronizarPainel({ origem: "manual" })
-      .catch((error) => console.error("[machinepay] sync manual falhou:", error.message));
-    return machinePayPainelService.getStatusSincronizacao();
+    const sincronizador = sincronizadorDo(req.produto);
+    sincronizador
+      .rodar()
+      .catch((error) => console.error(`[${req.produto}] sync manual falhou:`, error.message));
+    return sincronizador.status();
   }, 202),
   getCompetencia: handler((req) =>
     machinePayService.getCompetencia(req.query.competencia, req.produto),

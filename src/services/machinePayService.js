@@ -4,10 +4,13 @@ const AppError = require("../middlewares/appError");
 const movimentacaoService = require("./movimentacaoService");
 
 const STATUS_CLIENTE = ["ATIVO", "SUSPENSO", "INATIVO"];
-// Machine Pay e CompactPay usam o mesmo modulo, separados por produto.
+// Machine Pay, CompactPay, SelfMachine (mensalidade dos sistemas) e
+// MachineCoin usam o mesmo modulo, separados por produto.
 const PRODUTOS = {
   MACHINEPAY: { nome: "Machine Pay", empresa: "MachinePay", marca: "MachinePay" },
   COMPACTPAY: { nome: "CompactPay", empresa: "CompactPay", marca: "CompactPay" },
+  SELFMACHINE: { nome: "SelfMachine", empresa: "SelfMachine", marca: "SelfMachine" },
+  MACHINECOIN: { nome: "MachineCoin", empresa: "MachineCoin", marca: "MachineCoin" },
 };
 const CHAVE_PIX_PADRAO = "59996204000177";
 // Campos de valor: editados no GK num cliente do CompactPay, a sincronizacao
@@ -24,7 +27,7 @@ const CAMPOS_VALOR = [
 /**
  * Valida o produto (padrao Machine Pay).
  * @param {string} produto
- * @returns {"MACHINEPAY"|"COMPACTPAY"}
+ * @returns {"MACHINEPAY"|"COMPACTPAY"|"SELFMACHINE"|"MACHINECOIN"}
  */
 function validarProduto(produto) {
   const valor = String(produto || "MACHINEPAY").toUpperCase();
@@ -527,6 +530,16 @@ async function updateCliente(id, payload, user) {
     atual.compactpayId &&
     payload.valoresPersonalizados === undefined &&
     CAMPOS_VALOR.some((campo) => payload[campo] !== undefined)
+  ) {
+    data.valoresPersonalizados = true;
+  }
+  // Contrato SelfMachine: so passa a mandar o GK se a mensalidade mudou aqui.
+  if (
+    atual.saasClienteId &&
+    payload.valoresPersonalizados === undefined &&
+    ((data.valorFixo !== undefined &&
+      Number(data.valorFixo ?? -1) !== Number(decimalToNumber(atual.valorFixo) ?? -1)) ||
+      (data.semMensalidade !== undefined && data.semMensalidade !== atual.semMensalidade))
   ) {
     data.valoresPersonalizados = true;
   }

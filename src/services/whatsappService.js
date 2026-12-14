@@ -231,6 +231,12 @@ async function conectar() {
     });
     r = r?.qrcode || r;
   } else {
+    // Sessao antiga (ex.: aparelho removido no celular, erro 401) deixa a
+    // instancia presa em "connecting" e o QR novo nao pareia. Desloga antes
+    // para a Evolution descartar as credenciais velhas e gerar um QR limpo.
+    await chamarEvolution(config, `/instance/logout/${encodeURIComponent(config.instancia)}`, {
+      method: "DELETE",
+    }).catch(() => null);
     r = await chamarEvolution(config, `/instance/connect/${encodeURIComponent(config.instancia)}`);
   }
 
