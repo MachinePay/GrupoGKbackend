@@ -208,7 +208,9 @@ function criarPainelService(cfg) {
    */
   function calcularUltimaVenda(texto, agora = new Date()) {
     const hoje = diaBrasil(agora);
-    const vendaHoje = texto.match(/Hoje R\$\s*[\d.,]+\s+(\d{2}:\d{2})/);
+    const vendaHoje =
+      texto.match(/Hoje R\$\s*[\d.,]+\s+(\d{2}:\d{2})/) ||
+      texto.match(/Vendeu Hoje:\s*R\$\s*[\d.,]+\s*\((\d{1,2}:\d{2})\)/);
     if (vendaHoje) return dataBrasilia(hoje, vendaHoje[1]);
 
     const vendaOntem = texto.match(/Ontem R\$\s*[\d.,]+\s+(\d{2}:\d{2})/);
@@ -216,9 +218,9 @@ function criarPainelService(cfg) {
       return dataBrasilia(diaBrasil(new Date(agora - 86400000)), vendaOntem[1]);
     }
 
-    const anterior = texto.match(
-      /Ant\. R\$\s*[\d.,]+\s+(\d{2})\/(\d{2})\s+(\d{2}:\d{2})/,
-    );
+    const anterior =
+      texto.match(/Ant\. R\$\s*[\d.,]+\s+(\d{2})\/(\d{2})\s+(\d{2}:\d{2})/) ||
+      texto.match(/Venda Antiga:\s*R\$\s*[\d.,]+\s*\((\d{2})\/(\d{2})\s+(\d{2}:\d{2})\)/);
     if (!anterior) return null;
 
     const [, dia, mes, hora] = anterior;
@@ -255,6 +257,8 @@ function criarPainelService(cfg) {
       maquinas.set(posId, {
         posId,
         idPainel: linha.match(/mnu_op_maq\((\d+)/)?.[1] || null,
+        donoUsrId: linha.match(/mnu_op_maq\(\d+\s*,\s*(\d+)\)/)?.[1] || null,
+        donoNome: limparHtml(linha.match(/cliente-empresa\.png[^>]*>\s*([^<]+?)\s*</)?.[1]) || null,
         nome: celulaPonto
           ? limparHtml(celulaPonto[1]).replace(/^Híbrido\s*/i, "").slice(0, 255) || null
           : null,
@@ -341,7 +345,7 @@ function criarPainelService(cfg) {
     const cookie = await login();
     const todos = parsearClientes(await buscarPagina(cookie, "usuarios.php"));
 
-    if (!todos.length) {
+    if (!todos.length && !cfg.lerContaPropria) {
       throw new AppError(
         `Nenhum cliente encontrado no painel ${cfg.nome} (sessao expirada ou layout mudou).`,
         502,
@@ -377,6 +381,38 @@ function criarPainelService(cfg) {
         clientes.push({ ...cliente, maquinas: null });
       }
     });
+
+    // MachineCoin (como a IA Central): a tela de clientes pode nao listar todos;
+    // as maquinas da propria conta trazem o usr e o nome do dono de cada uma.
+    if (cfg.lerContaPropria) {
+      const propria = parsearMaquinas(await buscarPagina(cookie, "maquinas.php?acao=maquinas"), agora);
+      const porUsr = new Map(clientes.map((c) => [c.usrId, c]));
+      let semDono = 0;
+      for (const maquina of propria) {
+        if (!maquina.donoUsrId) { semDono += 1; continue; }
+        let cliente = porUsr.get(maquina.donoUsrId);
+        if (!cliente) {
+          cliente = {
+            usrId: maquina.donoUsrId,
+            nome: maquina.donoNome || `Cliente ${maquina.donoUsrId}`,
+            telefone: null,
+            revenda: null,
+            maquinas: [],
+          };
+          porUsr.set(cliente.usrId, cliente);
+          clientes.push(cliente);
+        }
+        if (!cliente.maquinas) cliente.maquinas = [];
+        if (!cliente.maquinas.some((m) => m.posId === maquina.posId)) cliente.maquinas.push(maquina);
+      }
+      console.log(
+        `[${cfg.chave}] painel: ${todos.length} clientes em usuarios.php, ` +
+          `${propria.length} maquinas na conta (${semDono} sem dono), ${clientes.length} clientes no total`,
+      );
+      if (!clientes.length) {
+        throw new AppError(`Nenhum cliente ou maquina encontrado no painel ${cfg.nome}.`, 502);
+      }
+    }
 
     if (verificarVendas) {
       const semVendaNaListagem = clientes
@@ -510,7 +546,7 @@ function criarPainelService(cfg) {
         },
       }),
       prisma.machinePayMaquina.createMany({
-        data: maquinas.map((m) => ({ ...m, clienteId: registro.id })),
+        data: maquinas.map(({ donoUsrId, donoNome, ...m }) => ({ ...m, clienteId: registro.id })),
       }),
     ]);
 
@@ -732,6 +768,7 @@ const machineCoin = criarPainelService({
   urlVars: ["MACHINE_COIN_PAINEL_URL", "MACHINE_COIN_LOGIN_URL"],
   urlPadrao: null,
   mensalidadePadrao: 15,
+  lerContaPropria: true,
   revendasPadrao: [],
   extrasPadrao: [],
 });
