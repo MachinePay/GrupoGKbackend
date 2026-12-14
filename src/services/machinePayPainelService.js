@@ -410,10 +410,23 @@ function criarPainelService(cfg) {
         if (!cliente.maquinas) cliente.maquinas = [];
         if (!cliente.maquinas.some((m) => m.posId === maquina.posId)) cliente.maquinas.push(maquina);
       }
-      leitura = { telaClientes: todos.length, maquinasConta: propria.length, semDono };
+      // A tela de clientes da MachineCoin lista a base inteira do cyberpix (inclusive
+      // clientes da Machine Pay): so e cliente MachineCoin quem tem maquina la.
+      // Falha ao ler as maquinas (null) fica, para nao apagar quem ja e cliente.
+      const antes = clientes.length;
+      for (let i = clientes.length - 1; i >= 0; i -= 1) {
+        if (Array.isArray(clientes[i].maquinas) && !clientes[i].maquinas.length) clientes.splice(i, 1);
+      }
+      leitura = {
+        telaClientes: todos.length,
+        maquinasConta: propria.length,
+        semDono,
+        semMaquina: antes - clientes.length,
+      };
       console.log(
         `[${cfg.chave}] painel: ${todos.length} clientes em usuarios.php, ` +
-          `${propria.length} maquinas na conta (${semDono} sem dono), ${clientes.length} clientes no total`,
+          `${propria.length} maquinas na conta (${semDono} sem dono), ` +
+          `${leitura.semMaquina} sem maquina ignorados, ${clientes.length} clientes no total`,
       );
       if (!clientes.length) {
         throw new AppError(`Nenhum cliente ou maquina encontrado no painel ${cfg.nome}.`, 502);
