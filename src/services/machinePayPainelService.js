@@ -257,7 +257,11 @@ function criarPainelService(cfg) {
       maquinas.set(posId, {
         posId,
         idPainel: linha.match(/mnu_op_maq\((\d+)/)?.[1] || null,
-        donoUsrId: linha.match(/mnu_op_maq\(\d+\s*,\s*(\d+)\)/)?.[1] || null,
+        donoUsrId:
+          linha.match(/mnu_op_maq\(\d+\s*,\s*(\d+)\)/)?.[1] ||
+          linha.match(/mostrar_mp\('[^']*'\s*,\s*(\d+)\s*\)/)?.[1] ||
+          linha.match(/[?&]usr=(\d{6,})/)?.[1] ||
+          null,
         donoNome: limparHtml(linha.match(/cliente-empresa\.png[^>]*>\s*([^<]+?)\s*</)?.[1]) || null,
         nome: celulaPonto
           ? limparHtml(celulaPonto[1]).replace(/^Híbrido\s*/i, "").slice(0, 255) || null
@@ -384,6 +388,7 @@ function criarPainelService(cfg) {
 
     // MachineCoin (como a IA Central): a tela de clientes pode nao listar todos;
     // as maquinas da propria conta trazem o usr e o nome do dono de cada uma.
+    let leitura = null;
     if (cfg.lerContaPropria) {
       const propria = parsearMaquinas(await buscarPagina(cookie, "maquinas.php?acao=maquinas"), agora);
       const porUsr = new Map(clientes.map((c) => [c.usrId, c]));
@@ -405,6 +410,7 @@ function criarPainelService(cfg) {
         if (!cliente.maquinas) cliente.maquinas = [];
         if (!cliente.maquinas.some((m) => m.posId === maquina.posId)) cliente.maquinas.push(maquina);
       }
+      leitura = { telaClientes: todos.length, maquinasConta: propria.length, semDono };
       console.log(
         `[${cfg.chave}] painel: ${todos.length} clientes em usuarios.php, ` +
           `${propria.length} maquinas na conta (${semDono} sem dono), ${clientes.length} clientes no total`,
@@ -431,7 +437,7 @@ function criarPainelService(cfg) {
       });
     }
 
-    return { clientes, ignorados: todos.length - daRevenda.length, falhas };
+    return { clientes, ignorados: todos.length - daRevenda.length, falhas, leitura };
   }
 
   function contarMaquinas(maquinas) {
@@ -602,7 +608,7 @@ function criarPainelService(cfg) {
   async function executarSincronizacao({ origem = "manual", verificarVendas = true } = {}) {
     const inicio = Date.now();
     const agora = new Date();
-    const { clientes, ignorados, falhas } = await lerPainel({ verificarVendas });
+    const { clientes, ignorados, falhas, leitura } = await lerPainel({ verificarVendas });
 
     const [existentes, maquinasAnteriores] = await Promise.all([
       prisma.machinePayCliente.findMany({
@@ -662,6 +668,7 @@ function criarPainelService(cfg) {
       duracaoSegundos: Math.round((Date.now() - inicio) / 1000),
       clientesMachinePay: clientes.length,
       clientesOutrasRevendas: ignorados,
+      leitura,
       ...resumo,
       maquinas: {
         total: maquinas.length,
