@@ -331,7 +331,7 @@ model MachinePayCliente {
   maquinasOnInativas60 Int                     @default(0) @map("maquinas_on_inativas60")
   status             MachinePayStatusCliente   @default(ATIVO)
   observacoes        String?
-  painelUsrId        String?                   @unique @map("painel_usr_id")
+  painelUsrId        String?                   @map("painel_usr_id")
   painelRevenda      String?                   @map("painel_revenda")
   painelSincronizadoEm DateTime?               @map("painel_sincronizado_em")
   // Machine Pay ou CompactPay: cada produto tem seus clientes e cobrancas.
@@ -356,6 +356,7 @@ model MachinePayCliente {
   updatedAt          DateTime                  @updatedAt
 
   @@index([status])
+  @@unique([produto, painelUsrId])
   @@index([produto, status])
   @@map("machinepay_clientes")
 }
